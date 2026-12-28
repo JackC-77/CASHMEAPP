@@ -1,10 +1,10 @@
 CASHME - app installabile
 =========================
-Contenuto: index.html (app), manifest.webmanifest, sw.js (offline), vercel.json (solo per Vercel), icons/.
+Contenuto: index.html (app), manifest.webmanifest, sw.js (offline), vercel.json, api/quote.js (prezzi delle azioni), icons/.
 
-Vercel: da terminale nella cartella "npx vercel" poi "npx vercel --prod", oppure repository GitHub importato da vercel.com (Framework: Other, nessun build command).
-Carica su GitHub i file DENTRO la cartella (index.html, ecc. e icons), non la cartella esterna.
+GitHub: carica i file e le cartelle DENTRO questa cartella (index.html, icons, api, ecc.), non la cartella esterna.
+Vercel: importa il repository (Framework: Other, nessun build command). La cartella "api" diventa da sola la funzione /api/quote.
+Prezzi azioni: funzionano solo sul sito Vercel, non nell'anteprima di Claude.
 
 Dati: restano nel browser del telefono. Impostazioni > Dati e backup > Copia backup.
-Cambiando indirizzo del sito i dati non si spostano: fai il backup e ripristinalo.
-Per aggiornare: sostituisci i file e cambia la versione in sw.js (es. cashme-v7).
+Per aggiornare: sostituisci i file e cambia la versione in sw.js (es. cashme-v8).

@@ -760,7 +760,7 @@ function viewInv(){
     });
   }
   if(Object.keys(INV.fail).length&&INV.net==='all')h+='<p class="hint">Non riesco a contattare Coinbase: controlla la connessione. Nell’anteprima dentro Claude le chiamate esterne sono bloccate; i prezzi live funzionano nell’app online o installata.</p>';
-  h+='<p class="hint">I prezzi arrivano dai dati pubblici di Coinbase. Per le crypto viene richiesto solo il simbolo, per le azioni si scarica l’elenco pubblico dei prezzi: la quantità non lascia mai il telefono. Non sono consigli finanziari.</p>';
+  h+='<p class="hint">Crypto: prezzi pubblici di Coinbase. Azioni: ultimo prezzo di Borsa da servizi pubblici di quotazioni (Yahoo, con Stooq di riserva), disponibile solo sul sito online. Per crypto e azioni vengono richiesti solo i simboli (mai le quantità): le azioni passano dal server dell’app, che li chiede a un servizio di quotazioni pubblico. Non sono consigli finanziari.</p>';
   return h;
 }
 function stockOpts(q,sel){
@@ -781,7 +781,7 @@ function openAsset(id,wid0){
    (LW().length?'<label class="fld"><span>Portafoglio collegato</span><select id="i_w"><option value="">Nessuno</option>'+LW().map(function(w){return '<option value="'+w.id+'"'+(w.id===(a?a.wid:wid0)?' selected':'')+'>'+esc(w.name)+'</option>'}).join('')+'</select></label>':'')+
    '<div class="two"><label class="fld"><span>Quantità posseduta</span><input id="i_qty" inputmode="decimal" placeholder="0,5" value="'+(a?String(a.qty).replace('.',','):'')+'"></label>'+
    '<label class="fld"><span>Prezzo manuale € (facoltativo)</span><input id="i_man" inputmode="decimal" placeholder="solo se manca il live" value="'+(a&&a.manual>0?String(a.manual).replace('.',','):'')+'"></label></div>'+
-   '<p class="hint">Il valore è quantità × prezzo. Per le azioni scegli dall’elenco: il prezzo è il valore di riferimento in dollari delle azioni tokenizzate Coinbase, convertito in euro, e può differire dal prezzo di Borsa.</p>'+
+   '<p class="hint">Il valore è quantità × prezzo. Per le azioni scegli dall’elenco: il prezzo è l’ultimo prezzo di Borsa in dollari, convertito in euro; può avere qualche minuto di ritardo.</p>'+
    '<p class="err" id="i_err" role="alert" hidden></p>'+
    '<div class="gap"><button class="btn primary" type="submit" style="flex:1">Salva</button><button type="button" class="btn" data-act="close">Annulla</button></div>'+
    (a?'<div class="gap"><button type="button" class="btn sm danger" data-act="adel">Elimina investimento</button></div>':'')+'</form>';
@@ -830,12 +830,19 @@ function fetchJSON(url){
     fetch(url,ctl?{signal:ctl.signal,cache:'no-store'}:{cache:'no-store'}).then(function(r){clearTimeout(t);if(!r.ok)throw 0;return r.json()}).then(res,function(){clearTimeout(t);rej()});
   });
 }
-function stockPrices(){
+function stockPrices(syms){
   function tryNav(n){
     if(n>=NAVURLS.length)return Promise.reject();
     return fetchJSON(NAVURLS[n]).then(function(j){var m=pickNav(j);if(Object.keys(m).length)return m;throw 0}).catch(function(){return tryNav(n+1)});
   }
-  return Promise.all([tryNav(0),fetchJSON(FXURL).then(function(j){var r=parseFloat(j&&j.data&&j.data.rates&&j.data.rates.EUR);if(!(r>0))throw 0;return r})]).then(function(a){return {m:a[0],fx:a[1]}});
+  var web=location.protocol==='http:'||location.protocol==='https:';
+  var api=web?fetchJSON('/api/quote?symbols='+encodeURIComponent(syms.join(','))).then(function(j){
+    var o={},pr=(j&&j.prices)||{};
+    Object.keys(pr).forEach(function(k){if(pr[k]&&pr[k].p>0&&(pr[k].cur||'USD')==='USD')o[normStock(k)]=pr[k].p});
+    if(!Object.keys(o).length)throw 0;return o;
+  }):Promise.reject();
+  var fx=fetchJSON(FXURL).then(function(j){var r=parseFloat(j&&j.data&&j.data.rates&&j.data.rates.EUR);if(!(r>0))throw 0;return r});
+  return Promise.all([api.catch(function(){return tryNav(0)}),fx]).then(function(a){return {m:a[0],fx:a[1]}});
 }
 function refreshPrices(){
   if(INV.busy||!S.assets.length)return;
@@ -847,10 +854,22 @@ function refreshPrices(){
     }).catch(function(){INV.fail[a.id]=1;bad++}));
   });
   var st=S.assets.filter(function(a){return a.kind==='stock'});
-  if(st.length)tasks.push(stockPrices().then(function(r){
+  if(st.length)tasks.push(stockPrices(st.map(function(a){return a.sym})).then(function(r){
     st.forEach(function(a){var p=r.m[normStock(a.sym)];if(p>0){a.px=p*r.fx;a.pxAt=Date.now()}else{INV.fail[a.id]=1;bad++}});
   },function(){st.forEach(function(a){INV.fail[a.id]=1;bad++})}));
   Promise.all(tasks).then(function(){INV.busy=false;INV.net=bad===S.assets.length?'all':'some';save();render()});
+}
+var deferredInstall=null;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredInstall=e;if(ui.view==='settings')render()});
+window.addEventListener('appinstalled',function(){deferredInstall=null;if(ui.view==='settings')render()});
+function isStandalone(){try{return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true}catch(e){return false}}
+function isIOS(){return /iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
+function installHelp(){
+  var ios=isIOS(),and=/android/i.test(navigator.userAgent);
+  var steps=ios?['Apri CASHME in Safari (da Chrome tocca il menu e scegli “Apri in Safari”, se non vedi il passo successivo).','Tocca il tasto <b>Condividi</b> (il quadrato con la freccia in su).','Scorri e tocca <b>Aggiungi alla schermata Home</b>.','Tocca <b>Aggiungi</b> in alto a destra.']
+    :and?['Apri CASHME in Chrome.','Tocca il menu <b>⋮</b> in alto a destra.','Tocca <b>Installa app</b> (o “Aggiungi a schermata Home”).','Conferma con <b>Installa</b>.']
+    :['Su computer, in Chrome o Edge cerca l’icona di installazione nella barra dell’indirizzo.','Su telefono apri il sito dal browser del telefono e usa il menu del browser: “Installa app” su Android, “Aggiungi alla schermata Home” su iPhone.'];
+  openSheet('<div class="sh-head"><h2>Aggiungi alla schermata Home</h2><button type="button" class="x" data-act="close" aria-label="Chiudi">×</button></div><p class="sub" style="margin-top:0">'+(ios?'Su iPhone il browser non permette a un tasto di installare l’app: va fatto a mano, ci vogliono pochi secondi.':'Il tuo browser non offre l’installazione con un tasto: segui questi passi.')+'</p><ol class="cl" style="margin-top:12px">'+steps.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ol><div class="gap"><button class="btn primary" data-act="close" style="flex:1">Ho capito</button></div>',null);
 }
 var IC={
  lock:'<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2"/>',
@@ -867,6 +886,7 @@ function viewSettings(){
     h+=srow('sec','lock','Accesso e sicurezza',auth?'Utente: '+esc(auth.user):'Nome utente e password')+
        srow('data','data','Dati e backup','Backup, ripristino, esportazione')+
        srow('priv','shield','Privacy','Come vengono trattati i tuoi dati');
+    h+='<div class="gap" style="justify-content:center;margin-top:22px">'+(isStandalone()?'<span class="sub" style="margin:0">App installata ✓</span>':'<button class="btn sm" data-act="install">Aggiungi alla schermata Home</button>')+'</div>';
     return h;
   }
   h='<div class="mhead"><button class="sq" data-act="sub" data-s="menu" aria-label="Indietro">‹</button><h1>'+(sb==='sec'?'Accesso e sicurezza':sb==='data'?'Dati e backup':'Privacy')+'</h1><span style="width:40px"></span></div>';
@@ -885,7 +905,7 @@ function viewSettings(){
 
   }else{
     h+='<section class="card"><h2>La tua privacy</h2><p style="margin:8px 0 0;line-height:1.55">CASHME gira localmente sul tuo dispositivo e quindi non raccoglie dati degli utenti. Portafogli, movimenti, obiettivi e credenziali restano nel browser di questo telefono: non c’è nessun server, nessun account online e nessuna analisi.</p><p class="sig">— Il creator</p></section>'+
-       '<section class="card"><p class="hint" style="margin-top:0">Per trasparenza: il browser scarica i caratteri (Inter e Quicksand) da Google Fonts; la funzione facoltativa “Chiedi a Claude” invia il riepilogo del piano solo quando tu la usi e dai il consenso. Se aggiungi investimenti, l’app chiede a Coinbase i prezzi di mercato: per le crypto il simbolo che inserisci, per le azioni l’elenco pubblico dei prezzi (senza indicare quali azioni possiedi). Mai le quantità né altri tuoi dati.</p></section>';
+       '<section class="card"><p class="hint" style="margin-top:0">Per trasparenza: il browser scarica i caratteri (Inter e Quicksand) da Google Fonts; la funzione facoltativa “Chiedi a Claude” invia il riepilogo del piano solo quando tu la usi e dai il consenso. Se aggiungi investimenti, l’app chiede a Coinbase i prezzi di mercato: i simboli delle crypto e delle azioni che inserisci (per le azioni tramite il server dell’app e un servizio di quotazioni pubblico). Mai le quantità né altri tuoi dati.</p></section>';
   }
   return h;
 }
@@ -1477,6 +1497,7 @@ document.addEventListener('click',function(e){
   else if(a==='useclaude')useClaudePlan();
   else if(a==='undo'){var u=ui.undo;ui.undo=null;document.getElementById('toast').classList.remove('on');if(u)u()}
   else if(a==='dup'){var df=document.getElementById('txForm'),did=df.dataset.id;closeSheet();openTx(did,null,null,true)}
+  else if(a==='install'){if(deferredInstall){var di=deferredInstall;deferredInstall=null;di.prompt();if(di.userChoice)di.userChoice.then(function(){render()},function(){})}else installHelp()}
   else if(a==='wchoose'){
     openSheet('<div class="sh-head"><h2>Nuovo portafoglio</h2><button type="button" class="x" data-act="close" aria-label="Chiudi">×</button></div>'+
       '<button class="srow" data-act="wnewpick" data-k="n"><span class="si"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h12v4"/><rect x="3" y="8" width="18" height="12" rx="3"/></svg></span><span><b>Portafoglio normale</b><small>Per conti, contanti, carte</small></span></button>'+

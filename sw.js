@@ -1,5 +1,5 @@
 /* CASHME - uso offline. Per pubblicare un aggiornamento cambia il numero di versione qui sotto. */
-var CACHE='cashme-v6';
+var CACHE='cashme-v7';
 var ASSETS=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(ASSETS)}).then(function(){return self.skipWaiting()}));
@@ -11,6 +11,7 @@ self.addEventListener('fetch',function(e){
   var req=e.request;
   if(req.method!=='GET')return;
   var url=new URL(req.url);
+  if(url.pathname.indexOf('/api/')===0)return;
   var ok=url.origin===location.origin||url.hostname==='fonts.googleapis.com'||url.hostname==='fonts.gstatic.com';
   if(!ok)return;
   e.respondWith(caches.open(CACHE).then(function(cache){
