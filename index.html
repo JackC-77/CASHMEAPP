@@ -767,6 +767,7 @@ function viewInv(){
       h+='<p class="dayh">'+esc(w.name)+' · '+money(invTotal(w.id).t)+'</p><section class="card list" style="margin-top:6px">'+l.map(assetRow).join('')+'</section>';
     });
   }
+  if(INV.apiErr&&S.assets.some(function(a){return a.kind==='stock'&&INV.fail[a.id]}))h+='<p class="hint fail">Diagnosi prezzi azioni: '+esc(INV.apiErr)+'</p>';
   if(Object.keys(INV.fail).length&&INV.net==='all')h+='<p class="hint">Non riesco a contattare Coinbase: controlla la connessione. Nell’anteprima dentro Claude le chiamate esterne sono bloccate; i prezzi live funzionano nell’app online o installata.</p>';
   h+='<p class="hint">Crypto: prezzi pubblici di Coinbase. Azioni: ultimo prezzo di Borsa da servizi pubblici di quotazioni (Yahoo, con Stooq di riserva), disponibile solo sul sito online. Per crypto e azioni vengono richiesti solo i simboli (mai le quantità): le azioni passano dal server dell’app, che li chiede a un servizio di quotazioni pubblico. Non sono consigli finanziari.</p>';
   return h;
@@ -844,10 +845,20 @@ function stockPrices(syms){
     return fetchJSON(NAVURLS[n]).then(function(j){var m=pickNav(j);if(Object.keys(m).length)return m;throw 0}).catch(function(){return tryNav(n+1)});
   }
   var web=location.protocol==='http:'||location.protocol==='https:';
-  var api=web?fetchJSON('/api/quote?symbols='+encodeURIComponent(syms.join(','))).then(function(j){
-    var o={},pr=(j&&j.prices)||{};
-    Object.keys(pr).forEach(function(k){if(pr[k]&&pr[k].p>0&&(pr[k].cur||'USD')==='USD')o[normStock(k)]=pr[k].p});
-    if(!Object.keys(o).length)throw 0;return o;
+  INV.apiErr='';
+  var api=web?new Promise(function(res,rej){
+    var ctl=window.AbortController?new AbortController():null,t=setTimeout(function(){if(ctl)ctl.abort()},12000);
+    fetch('/api/quote?symbols='+encodeURIComponent(syms.join(',')),ctl?{signal:ctl.signal,cache:'no-store'}:{cache:'no-store'}).then(function(r){
+      clearTimeout(t);
+      return r.json().catch(function(){return null}).then(function(j){
+        var o={},pr=(j&&j.prices)||{};
+        Object.keys(pr).forEach(function(k){if(pr[k]&&pr[k].p>0&&(pr[k].cur||'USD')==='USD')o[normStock(k)]=pr[k].p});
+        if(Object.keys(o).length)return res(o);
+        var er=j&&j.errors?Object.keys(j.errors).slice(0,2).map(function(k){return k+' ('+j.errors[k].join(', ')+')'}).join('; '):'';
+        INV.apiErr='Server prezzi: HTTP '+r.status+(er?' – '+er:(r.status===404?' (funzione /api/quote non trovata: manca la cartella api nel sito)':''));
+        rej();
+      });
+    },function(){clearTimeout(t);INV.apiErr='Server prezzi non raggiungibile';rej()});
   }):Promise.reject();
   var fx=fetchJSON(FXURL).then(function(j){var r=parseFloat(j&&j.data&&j.data.rates&&j.data.rates.EUR);if(!(r>0))throw 0;return r});
   return Promise.all([api.catch(function(){return tryNav(0)}),fx]).then(function(a){return {m:a[0],fx:a[1]}});
