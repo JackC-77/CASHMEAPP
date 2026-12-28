@@ -59,8 +59,8 @@ async function quote(sym, errs) {
   throw new Error('nessuna fonte');
 }
 
-module.exports = async (req, res) => {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+async function handle(req, res) {
+  if (typeof fetch !== 'function') throw new Error('fetch non disponibile: versione di Node troppo vecchia (serve Node 18 o più recente)');
   const raw = String((req.query && req.query.symbols) || '');
   const syms = [...new Set(raw.split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z0-9.\-]{1,10}$/.test(s)))].slice(0, 40);
   if (!syms.length) { res.statusCode = 400; res.end(JSON.stringify({ error: 'symbols mancanti' })); return; }
@@ -70,4 +70,14 @@ module.exports = async (req, res) => {
   if (ok) res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
   res.statusCode = ok ? 200 : 502;
   res.end(JSON.stringify(ok ? { prices } : { prices, errors }));
+}
+
+module.exports = async (req, res) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  try {
+    await handle(req, res);
+  } catch (e) {
+    res.statusCode = 500;
+    res.end(JSON.stringify({ error: String((e && e.message) || e).slice(0, 200) }));
+  }
 };
