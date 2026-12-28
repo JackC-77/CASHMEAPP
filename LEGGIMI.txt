@@ -1,24 +1,10 @@
 CASHME - app installabile
 =========================
+Contenuto: index.html (app), manifest.webmanifest, sw.js (offline), vercel.json (solo per Vercel), icons/.
 
-Contenuto della cartella
-- index.html            l'app
-- manifest.webmanifest  nome, colori e icone dell'app
-- sw.js                 uso offline
-- vercel.json           impostazioni per Vercel (non serve altrove)
-- icons/                le icone, ricavate dal logo
+Vercel: da terminale nella cartella "npx vercel" poi "npx vercel --prod", oppure repository GitHub importato da vercel.com (Framework: Other, nessun build command).
+Carica su GitHub i file DENTRO la cartella (index.html, ecc. e icons), non la cartella esterna.
 
-Metterla online su Vercel
-- Da computer: apri un terminale nella cartella, esegui "npx vercel" e poi "npx vercel --prod".
-  Alle domande lascia le risposte predefinite (nessun comando di build).
-- Oppure carica la cartella in un repository GitHub e importalo da vercel.com (Add New > Project, Framework: Other).
-
-Installarla sul telefono
-- iPhone: apri l'indirizzo in Safari, Condividi, "Aggiungi alla schermata Home".
-- Android: apri l'indirizzo in Chrome, menu con i tre puntini, "Installa app".
-
-Da sapere
-- I dati restano nel browser del telefono, non sul sito. Usa Impostazioni > Dati e backup > Copia backup.
-- Se cambi indirizzo del sito i dati non si spostano: fai prima il backup e ripristinalo sul nuovo indirizzo.
-- Per aggiornare l'app sostituisci i file e cambia il numero di versione in sw.js (per esempio cashme-v6).
-- I prezzi live (Coinbase) funzionano solo online sul sito, non nell'anteprima di Claude.
+Dati: restano nel browser del telefono. Impostazioni > Dati e backup > Copia backup.
+Cambiando indirizzo del sito i dati non si spostano: fai il backup e ripristinalo.
+Per aggiornare: sostituisci i file e cambia la versione in sw.js (es. cashme-v7).

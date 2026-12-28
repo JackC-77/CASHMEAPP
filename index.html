@@ -692,7 +692,7 @@ function wstat(w){
   return {bal:balOf(oc,+w.start||0,today),sav:savOf(oc,today),proj:balOf(oc,+w.start||0,monthEnd(today.slice(0,7)))};
 }
 function viewWallets(){
-  var h='<div class="mhead"><h1>Portafogli</h1><button class="btn sm" data-act="wnew">Nuovo</button></div>';
+  var h='<div class="mhead"><h1>Portafogli</h1><button class="btn sm" data-act="wchoose">Nuovo</button></div>';
   S.wallets.forEach(function(w){
     if(w.linked){
       var lt=invTotal(w.id),ln=S.assets.filter(function(a){return a.wid===w.id}).length;
@@ -704,9 +704,7 @@ function viewWallets(){
     h+='<section class="card"><div class="wc"><b><span class="dot" style="background:'+esc(w.color)+'"></span><span style="overflow:hidden;text-overflow:ellipsis">'+esc(w.name)+'</span></b><button class="link" data-act="wedit" data-id="'+w.id+'">Modifica</button></div>'+
        '<p class="big2'+(st.bal<0?' neg':'')+'">'+money(st.bal)+'</p><p class="sub">Risparmiati '+money(st.sav)+' · Previsto a fine mese '+money(st.proj)+'</p></section>';
   });
-  h+='<section class="card"><h2>Portafoglio collegato</h2><p class="sub" style="margin-top:0">Crea un portafoglio con un nome tuo (per esempio Crypto o Azioni): il suo valore si aggiorna da solo con i prezzi di mercato, in base a cosa e quanto possiedi.</p><div class="gap"><button class="btn sm" data-act="wnewl">Crea portafoglio collegato</button></div></section>';
   h+=recurHTML();
-  h+='<section class="card"><h2>Budget e obiettivi</h2><div class="gap" style="margin-top:0"><button class="btn sm" data-act="budget">Budget mensili</button><button class="btn sm" data-act="gnew">Nuovo obiettivo</button><button class="btn sm" data-act="nav" data-v="auto">Automazione risparmi</button><button class="btn sm" data-act="nav" data-v="inv">Investimenti</button></div></section>';
   return h;
 }
 
@@ -738,7 +736,7 @@ function invBadge(){
 function assetRow(a){
   var p=aPrice(a),v=aVal(a);
   return '<button class="row" data-act="aedit" data-id="'+a.id+'"><span class="mk asset" aria-hidden="true">'+esc(a.sym.slice(0,4))+'</span>'+
-    '<span class="rt"><b>'+esc(a.name||a.sym)+'</b><span>'+qfmt(a.qty)+' × '+(p==null?'—':money(p))+' · '+srcLabel(a)+'</span></span>'+
+    '<span class="rt"><b>'+esc(a.name||a.sym)+(a.kind==='stock'?' <small class="iq">'+esc(a.sym)+'</small>':'')+'</b><span>'+qfmt(a.qty)+' × '+(p==null?'—':money(p))+' · '+srcLabel(a)+'</span></span>'+
     '<span class="ra">'+(v==null?'—':money(v))+'</span></button>';
 }
 function invCard(){
@@ -762,33 +760,43 @@ function viewInv(){
     });
   }
   if(Object.keys(INV.fail).length&&INV.net==='all')h+='<p class="hint">Non riesco a contattare Coinbase: controlla la connessione. Nell’anteprima dentro Claude le chiamate esterne sono bloccate; i prezzi live funzionano nell’app online o installata.</p>';
-  h+='<p class="hint">I prezzi arrivano dai dati pubblici di Coinbase. Per ogni investimento viene richiesto solo il simbolo, mai la quantità. Non sono consigli finanziari.</p>';
+  h+='<p class="hint">I prezzi arrivano dai dati pubblici di Coinbase. Per le crypto viene richiesto solo il simbolo, per le azioni si scarica l’elenco pubblico dei prezzi: la quantità non lascia mai il telefono. Non sono consigli finanziari.</p>';
   return h;
 }
+function stockOpts(q,sel){
+  q=(q||'').trim().toLowerCase();
+  return '<option value="">'+(q?'Scegli tra i risultati…':'Scegli un’azione…')+'</option>'+STOCKS.filter(function(x){return !q||x.t.toLowerCase().indexOf(q)>-1||x.n.toLowerCase().indexOf(q)>-1||x.t===sel}).map(function(x){return '<option value="'+esc(x.t)+'"'+(x.t===sel?' selected':'')+'>'+esc(x.t)+' · '+esc(x.n)+'</option>'}).join('');
+}
+function syncAsset(){
+  var k=document.getElementById('i_kind').value==='stock';
+  document.getElementById('i_cw').hidden=k;document.getElementById('i_sw').hidden=!k;
+}
 function openAsset(id,wid0){
-  var a=id?S.assets.filter(function(x){return x.id===id})[0]:null;
+  var a=id?S.assets.filter(function(x){return x.id===id})[0]:null,isS=a&&a.kind==='stock';
   var h='<form id="iForm" novalidate data-id="'+(a?a.id:'')+'"><div class="sh-head"><h2>'+(a?'Modifica investimento':'Nuovo investimento')+'</h2><button type="button" class="x" data-act="close" aria-label="Chiudi">×</button></div>'+
-   '<label class="fld"><span>Tipo</span><select id="i_kind"><option value="crypto"'+(a&&a.kind==='stock'?'':' selected')+'>Crypto</option><option value="stock"'+(a&&a.kind==='stock'?' selected':'')+'>Azione / ETF tokenizzato</option></select></label>'+
-   '<label class="fld"><span>Simbolo (es. BTC, ETH, SOL)</span><input id="i_sym" list="i_list" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" value="'+esc(a?a.sym:'')+'"><datalist id="i_list">'+CRYPTO.map(function(c){return '<option value="'+c+'">'}).join('')+'</datalist></label>'+
+   '<label class="fld"><span>Tipo</span><select id="i_kind"><option value="crypto"'+(isS?'':' selected')+'>Crypto</option><option value="stock"'+(isS?' selected':'')+'>Azione / ETF</option></select></label>'+
+   '<div id="i_cw"'+(isS?' hidden':'')+'><label class="fld"><span>Simbolo (es. BTC, ETH, SOL)</span><input id="i_sym" list="i_list" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" value="'+esc(a&&!isS?a.sym:'')+'"><datalist id="i_list">'+CRYPTO.map(function(c){return '<option value="'+c+'">'}).join('')+'</datalist></label></div>'+
+   '<div id="i_sw"'+(isS?'':' hidden')+'><label class="fld"><span>Cerca azione</span><input id="i_sf" type="search" placeholder="Es. nvidia, gme, tesla" autocomplete="off"></label>'+
+   '<label class="fld"><span>Azione</span><select id="i_stock">'+stockOpts('',isS?a.sym:'')+'</select></label></div>'+
    (LW().length?'<label class="fld"><span>Portafoglio collegato</span><select id="i_w"><option value="">Nessuno</option>'+LW().map(function(w){return '<option value="'+w.id+'"'+(w.id===(a?a.wid:wid0)?' selected':'')+'>'+esc(w.name)+'</option>'}).join('')+'</select></label>':'')+
-   '<label class="fld"><span>Nome (facoltativo)</span><input id="i_name" maxlength="30" placeholder="Es. Bitcoin" value="'+esc(a?a.name:'')+'"></label>'+
    '<div class="two"><label class="fld"><span>Quantità posseduta</span><input id="i_qty" inputmode="decimal" placeholder="0,5" value="'+(a?String(a.qty).replace('.',','):'')+'"></label>'+
    '<label class="fld"><span>Prezzo manuale € (facoltativo)</span><input id="i_man" inputmode="decimal" placeholder="solo se manca il live" value="'+(a&&a.manual>0?String(a.manual).replace('.',','):'')+'"></label></div>'+
-   '<p class="hint">Il valore è quantità × prezzo. Per le azioni tokenizzate scrivi il simbolo come compare su Coinbase; se il prezzo live non esiste, usa quello manuale.</p>'+
+   '<p class="hint">Il valore è quantità × prezzo. Per le azioni scegli dall’elenco: il prezzo è il valore di riferimento in dollari delle azioni tokenizzate Coinbase, convertito in euro, e può differire dal prezzo di Borsa.</p>'+
    '<p class="err" id="i_err" role="alert" hidden></p>'+
    '<div class="gap"><button class="btn primary" type="submit" style="flex:1">Salva</button><button type="button" class="btn" data-act="close">Annulla</button></div>'+
    (a?'<div class="gap"><button type="button" class="btn sm danger" data-act="adel">Elimina investimento</button></div>':'')+'</form>';
-  openSheet(h,a?null:'i_sym');
+  openSheet(h,null);
 }
 function saveAsset(){
   var f=document.getElementById('iForm'),err=document.getElementById('i_err');
   function bad(m){err.textContent=m;err.hidden=false}
-  var sym=document.getElementById('i_sym').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''),qty=parseQty(document.getElementById('i_qty').value),
+  var kind0=document.getElementById('i_kind').value,sym=kind0==='stock'?document.getElementById('i_stock').value:document.getElementById('i_sym').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''),qty=parseQty(document.getElementById('i_qty').value),
       mr=document.getElementById('i_man').value.trim(),man=mr?parseAmt(mr):0;
-  if(!sym)return bad('Inserisci il simbolo.');
+  if(!sym)return bad(kind0==='stock'?'Scegli un’azione dall’elenco.':'Inserisci il simbolo.');
+  if(kind0==='stock'&&!stockName(sym))return bad('Azione non valida: scegli dall’elenco.');
   if(!(qty>0))return bad('Inserisci la quantità posseduta.');
   if(mr&&!(man>0))return bad('Il prezzo manuale non è valido.');
-  var wel=document.getElementById('i_w'),wsel=wel?wel.value:'',kind=document.getElementById('i_kind').value,name=document.getElementById('i_name').value.trim(),id=f.dataset.id;
+  var wel=document.getElementById('i_w'),wsel=wel?wel.value:'',kind=kind0,name=kind0==='stock'?stockName(sym):'',id=f.dataset.id;
   if(id){var a=S.assets.filter(function(x){return x.id===id})[0];if(a.sym!==sym){a.px=0;a.pxAt=0}a.sym=sym;a.kind=kind;a.name=name;a.qty=qty;a.manual=man;a.wid=wsel}
   else S.assets.push({id:uid(),sym:sym,kind:kind,name:name,qty:qty,manual:man,px:0,pxAt:0,wid:wsel});
   save();closeSheet();render();toast('Investimento salvato');INV.at=0;maybeRefresh();
@@ -798,22 +806,51 @@ function maybeRefresh(){
   if(Date.now()-INV.at<60000)return;
   INV.at=Date.now();refreshPrices();
 }
+var STOCKS=('AAL|American Airlines;AAOI|Applied Optoelectronics;AAPL|Apple;ACHR|Archer Aviation;ADBE|Adobe;ADI|Analog Devices;AEO|American Eagle Outfitters;AFRM|Affirm;AI|C3.ai;ALAB|Astera Labs;AMAT|Applied Materials;AMC|AMC Entertainment;AMD|Advanced Micro Devices;AMGN|Amgen;AMKR|Amkor Technology;AMZN|Amazon.com;ANET|Arista Networks;ANF|Abercrombie & Fitch;ANT|Anthropic;APLD|Applied Digital;APP|AppLovin;ARM|Arm;ARTY|iShares Future AI & Tech ETF;ASTS|AST SpaceMobile;AUR|Aurora Innovation;AVGO|Broadcom;AXON|Axon Enterprise;BA|Boeing;BAC|Bank of America;BALL|Ball;BE|Bloom Energy;BIDU|Baidu;BIIB|Biogen;BILI|Bilibili;BIRD|Smartbird;BMNR|BitMine Immersion Technologies;BOOT|Boot Barn;BRK.B|Berkshire Hathaway;BROS|Dutch Bros;BUD|Anheuser-Busch InBev SA/NV;CAKE|Cheesecake Factory;CAVA|CAVA;CBRS|Cerebras Systems;CEG|Constellation Energy;CELH|Celsius;CHWY|Chewy;CIEN|Ciena;CIFR|Cipher Digital;CLF|Cleveland-Cliffs;CLOV|Clover Health Investments;CLSK|CleanSpark;CMCSA|Comcast;CMG|Chipotle Mexican Grill;COHR|Coherent;COMP|Compass;COP|ConocoPhillips;CORZ|Core Scientific;CRCL|Circle Internet;CRM|Salesforce;CROX|Crocs;CRWV|CoreWeave;CVNA|Carvana;DASH|DoorDash;DDOG|Datadog;DELL|Dell Technologies;DJT|Trump Media & Technology;DNUT|Krispy Kreme;DUOL|Duolingo;EAT|Brinker International;ELF|e.l.f. Beauty;EMR|Emerson Electric;ENPH|Enphase Energy;F|Ford Motor;FIG|Figma;FIGR|Figure Technology Solutions;FIZZ|National Beverage;FLNC|Fluence Energy;FLY|Firefly Aerospace;FSLR|First Solar;FUN|Six Flags Entertainment;GAP|Gap;GE|General Electric;GILD|Gilead Sciences;GLW|Corning;GLXY|Galaxy Digital;GME|GameStop;GOOGL|Alphabet;GTLB|GitLab;HIMS|Hims & Hers Health;HOG|Harley-Davidson;HOOD|Robinhood Markets;HPE|Hewlett Packard Enterprise;HPQ|HP;HSAI|Hesai;HTZ|Hertz Global;HUT|Hut 8;HYMC|Hycroft Mining;IAU|iShares Gold Trust;IBIT|iShares Bitcoin Trust ETF;IBRX|ImmunityBio;IEFA|iShares Core MSCI EAFE ETF;IEMG|iShares Core MSCI Emerging Markets ETF;INFQ|Infleqtion;INFY|Infosys;INTC|Intel;INTU|Intuit;IONQ|IonQ;IQQ|iShares Nasdaq 100 ETF;ISRG|Intuitive Surgical;IT|Gartner;IVV|iShares Core S&P 500 ETF;JNJ|Johnson & Johnson;KLAC|KLA;KO|Coca-Cola;KODK|Eastman Kodak;KRMN|Karman;KSS|Kohl\'s;LI|Li Auto;LITE|Lumentum;LLY|Eli Lilly &;LRCX|Lam Research;LULU|lululemon athletica inc.;LUNR|Intuitive Machines;LUV|Southwest Airlines;LYFT|Lyft;MARA|MARA;MCD|McDonald\'s;MDB|MongoDB;META|Meta Platforms;MNST|Monster Beverage;MP|MP Materials;MRK|Merck &;MRNA|Moderna;MRVL|Marvell Technology;MSFT|Microsoft;MSTR|Strategy;MU|Micron Technology;NDSN|Nordson;NEM|Newmont;NFLX|Netflix;NIO|NIO;NOK|Nokia;NOW|ServiceNow;NTLA|Intellia Therapeutics;NVAX|Novavax;NVDA|NVIDIA;NVO|Novo Nordisk A/S;NVTS|Navitas Semiconductor;OKLO|Oklo;OKTA|Okta;ON|ON Semiconductor;OPEN|Opendoor Technologies;ORCL|Oracle;OUST|Ouster;PATH|UiPath;PDD|PDD;PFE|Pfizer;PL|Planet Labs;PLNT|Planet Fitness;PLTR|Palantir Technologies;PLUG|Plug Power;PM|Philip Morris International;PR|Permian Resources;PTON|Peloton Interactive;PUMP|ProPetro;PURR|Hyperliquid Strategies;PYPL|PayPal;PZZA|Papa John\'s International;QBTS|D-Wave Quantum;QCOM|Qualcomm;QNT|Quantinuum;QS|QuantumScape;QUBT|Quantum Computing;QXO|QXO;RBLX|Roblox;RDDT|Reddit;RDW|Redwire;REGN|Regeneron Pharmaceuticals;RGTI|Rigetti Computing;RIOT|Riot Platforms;RIVN|Rivian Automotive;RKLB|Rocket Lab;RKT|Rocket Companies;ROK|Rockwell Automation;RTX|RTX;RUM|RUM;RUN|Sunrun;RXRX|Recursion Pharmaceuticals;SAN|Banco Santander;SAP|SAP;SBET|Sharplink;SBUX|Starbucks;SE|Sea;SG|Sweetgreen;SGOV|iShares 0-3 Month Treasury Bond ETF;SKHY|SK hynix;SLV|iShares Silver Trust;SMCI|Super Micro Computer;SMPL|Simply Good Foods;SMR|NuScale Power;SNAP|Snap;SNDK|Sandisk;SNOW|Snowflake;SOFI|SoFi Technologies;SONY|Sony;SOUN|SoundHound AI;SOXX|iShares Semiconductor ETF;SPCX|Space Exploration Technologies;SRPT|Sarepta Therapeutics;STZ|Constellation Brands;SWBI|Smith & Wesson Brands;TAP|Molson Coors Beverage;TEAM|Atlassian;TEM|Tempus AI;TER|Teradyne;TGT|Target;TKR|Timken;TLT|iShares 20+ Year Treasury Bond ETF;TSLA|Tesla;TTD|Trade Desk;TTWO|Take-Two Interactive Software;U|Unity Software;UAA|Under Armour;UBER|Uber Technologies;UL|Unilever;ULTA|Ulta Beauty;UNH|UnitedHealth;UPST|Upstart;VALE|Vale;VKTX|Viking Therapeutics;VOYG|Voyager Technologies;VRT|Vertiv;VRTX|Vertex Pharmaceuticals;VST|Vistra;VVV|Valvoline;W|Wayfair;WDC|Western Digital;WEN|Wendy\'s;WOLF|Wolfspeed;WOOF|Petco Health and Wellness;WRD|WeRide;WULF|TeraWulf;WW|WW International;YETI|YETI;YUM|YUM! Brands;ZBRA|Zebra Technologies;ZS|Zscaler').split(';').map(function(x){var a=x.split('|');return {t:a[0],n:a[1]}});
+function stockName(t){for(var i=0;i<STOCKS.length;i++)if(STOCKS[i].t===t)return STOCKS[i].n;return ''}
+var NAVURLS=['https://api.coinbase.com/v1/tokenized-stocks/nav-feeds','https://api.coinbase.com/v1/tokenized-stocks'];
+var FXURL='https://api.coinbase.com/v2/exchange-rates?currency=USD';
+function normStock(x){x=String(x).replace(/\.CB$/i,'');if(/^[A-Z.]+c$/.test(x))x=x.slice(0,-1);return x.toUpperCase().replace(/[^A-Z0-9]/g,'')}
+function pickNav(j){
+  var out={};
+  (function walk(o,k,d){
+    if(!o||typeof o!=='object'||d>5)return;
+    if(Array.isArray(o)){o.forEach(function(x){walk(x,null,d+1)});return}
+    var sym=o.symbol||o.ticker||o.token_symbol||o.token||o.asset||(typeof k==='string'&&/^[A-Za-z.]{1,8}$/.test(k)?k:null);
+    var pr=o.nav_price!=null?o.nav_price:null,n=parseFloat(pr);
+    if(typeof sym==='string'&&n>0)out[normStock(sym)]=n;
+    Object.keys(o).forEach(function(kk){if(o[kk]&&typeof o[kk]==='object')walk(o[kk],kk,d+1)});
+  })(j,null,0);
+  return out;
+}
+function fetchJSON(url){
+  return new Promise(function(res,rej){
+    if(typeof fetch!=='function')return rej();
+    var ctl=window.AbortController?new AbortController():null,t=setTimeout(function(){if(ctl)ctl.abort();rej()},10000);
+    fetch(url,ctl?{signal:ctl.signal,cache:'no-store'}:{cache:'no-store'}).then(function(r){clearTimeout(t);if(!r.ok)throw 0;return r.json()}).then(res,function(){clearTimeout(t);rej()});
+  });
+}
+function stockPrices(){
+  function tryNav(n){
+    if(n>=NAVURLS.length)return Promise.reject();
+    return fetchJSON(NAVURLS[n]).then(function(j){var m=pickNav(j);if(Object.keys(m).length)return m;throw 0}).catch(function(){return tryNav(n+1)});
+  }
+  return Promise.all([tryNav(0),fetchJSON(FXURL).then(function(j){var r=parseFloat(j&&j.data&&j.data.rates&&j.data.rates.EUR);if(!(r>0))throw 0;return r})]).then(function(a){return {m:a[0],fx:a[1]}});
+}
 function refreshPrices(){
   if(INV.busy||!S.assets.length)return;
   INV.busy=true;INV.fail={};if(ui.view==='inv')render();
-  var bad=0;
-  Promise.all(S.assets.map(function(a){
-    return new Promise(function(res,rej){
-      if(typeof fetch!=='function')return rej();
-      var ctl=window.AbortController?new AbortController():null,t=setTimeout(function(){if(ctl)ctl.abort();rej()},10000);
-      fetch('https://api.coinbase.com/v2/prices/'+encodeURIComponent(a.sym)+'-EUR/spot',ctl?{signal:ctl.signal,cache:'no-store'}:{cache:'no-store'}).then(function(r){clearTimeout(t);if(!r.ok)throw 0;return r.json()}).then(res,function(){clearTimeout(t);rej()});
-    }).then(function(j){
-      var p=parseFloat(j&&j.data&&j.data.amount);if(!(p>0))throw 0;
-      a.px=p;a.pxAt=Date.now();
-    }).catch(function(){INV.fail[a.id]=1;bad++});
-  })).then(function(){
-    INV.busy=false;INV.net=bad===S.assets.length?'all':'some';save();render();
+  var bad=0,tasks=[];
+  S.assets.filter(function(a){return a.kind!=='stock'}).forEach(function(a){
+    tasks.push(fetchJSON('https://api.coinbase.com/v2/prices/'+encodeURIComponent(a.sym)+'-EUR/spot').then(function(j){
+      var p=parseFloat(j&&j.data&&j.data.amount);if(!(p>0))throw 0;a.px=p;a.pxAt=Date.now();
+    }).catch(function(){INV.fail[a.id]=1;bad++}));
   });
+  var st=S.assets.filter(function(a){return a.kind==='stock'});
+  if(st.length)tasks.push(stockPrices().then(function(r){
+    st.forEach(function(a){var p=r.m[normStock(a.sym)];if(p>0){a.px=p*r.fx;a.pxAt=Date.now()}else{INV.fail[a.id]=1;bad++}});
+  },function(){st.forEach(function(a){INV.fail[a.id]=1;bad++})}));
+  Promise.all(tasks).then(function(){INV.busy=false;INV.net=bad===S.assets.length?'all':'some';save();render()});
 }
 var IC={
  lock:'<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2"/>',
@@ -848,7 +885,7 @@ function viewSettings(){
 
   }else{
     h+='<section class="card"><h2>La tua privacy</h2><p style="margin:8px 0 0;line-height:1.55">CASHME gira localmente sul tuo dispositivo e quindi non raccoglie dati degli utenti. Portafogli, movimenti, obiettivi e credenziali restano nel browser di questo telefono: non c’è nessun server, nessun account online e nessuna analisi.</p><p class="sig">— Il creator</p></section>'+
-       '<section class="card"><p class="hint" style="margin-top:0">Per trasparenza: il browser scarica i caratteri (Inter e Quicksand) da Google Fonts; la funzione facoltativa “Chiedi a Claude” invia il riepilogo del piano solo quando tu la usi e dai il consenso. Se aggiungi investimenti, l’app chiede a Coinbase il prezzo dei simboli che inserisci (solo il simbolo, mai le quantità né altri tuoi dati).</p></section>';
+       '<section class="card"><p class="hint" style="margin-top:0">Per trasparenza: il browser scarica i caratteri (Inter e Quicksand) da Google Fonts; la funzione facoltativa “Chiedi a Claude” invia il riepilogo del piano solo quando tu la usi e dai il consenso. Se aggiungi investimenti, l’app chiede a Coinbase i prezzi di mercato: per le crypto il simbolo che inserisci, per le azioni l’elenco pubblico dei prezzi (senza indicare quali azioni possiedi). Mai le quantità né altri tuoi dati.</p></section>';
   }
   return h;
 }
@@ -1440,6 +1477,12 @@ document.addEventListener('click',function(e){
   else if(a==='useclaude')useClaudePlan();
   else if(a==='undo'){var u=ui.undo;ui.undo=null;document.getElementById('toast').classList.remove('on');if(u)u()}
   else if(a==='dup'){var df=document.getElementById('txForm'),did=df.dataset.id;closeSheet();openTx(did,null,null,true)}
+  else if(a==='wchoose'){
+    openSheet('<div class="sh-head"><h2>Nuovo portafoglio</h2><button type="button" class="x" data-act="close" aria-label="Chiudi">×</button></div>'+
+      '<button class="srow" data-act="wnewpick" data-k="n"><span class="si"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h12v4"/><rect x="3" y="8" width="18" height="12" rx="3"/></svg></span><span><b>Portafoglio normale</b><small>Per conti, contanti, carte</small></span></button>'+
+      '<button class="srow" data-act="wnewpick" data-k="l"><span class="si"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span><span><b>Portafoglio collegato</b><small>Per crypto e azioni, con prezzi live</small></span></button>',null);
+  }
+  else if(a==='wnewpick'){var lk2=el.dataset.k==='l';closeSheet();openWallet(null,lk2)}
   else if(a==='anew')openAsset(null,ui.iw||'');
   else if(a==='aedit')openAsset(el.dataset.id);
   else if(a==='arefresh'){INV.at=Date.now();refreshPrices()}
@@ -1497,8 +1540,8 @@ document.addEventListener('click',function(e){
   }
 });
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!layer.hidden)closeSheet()});
-sheet.addEventListener('change',function(e){if(e.target.closest('#txForm'))syncForm()});
-sheet.addEventListener('input',function(e){if(e.target.id==='f_date')syncForm()});
+sheet.addEventListener('change',function(e){if(e.target.closest('#txForm'))syncForm();if(e.target.id==='i_kind')syncAsset()});
+sheet.addEventListener('input',function(e){if(e.target.id==='f_date')syncForm();if(e.target.id==='i_sf'){var sel=document.getElementById('i_stock');sel.innerHTML=stockOpts(e.target.value,'');var vis=sel.options.length===2?sel.options[1].value:'';sel.value=vis;}});
 sheet.addEventListener('submit',function(e){
   e.preventDefault();
   if(e.target.id==='txForm')saveTx();else if(e.target.id==='wForm')saveWallet();
