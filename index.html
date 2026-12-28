@@ -13,6 +13,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-startup-image" href="icons/splash-1290x2796.png" media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1179x2556.png" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1284x2778.png" media="(device-width:428px) and (device-height:926px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1170x2532.png" media="(device-width:390px) and (device-height:844px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1125x2436.png" media="(device-width:375px) and (device-height:812px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1242x2688.png" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-828x1792.png" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-750x1334.png" media="(device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)">
 <style>
 :root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 img{max-width:100%}
@@ -932,11 +940,20 @@ function render(){
 
 /* ---------- finestre ---------- */
 var layer=document.getElementById('layer'),sheet=document.getElementById('sheet'),lastFocus=null,toastT=null;
-function toast(t,undo){
+function toast(t,undo,label){
   var el=document.getElementById('toast');el.textContent=t;ui.undo=undo||null;
-  if(undo){var b=document.createElement('button');b.type='button';b.className='tbtn';b.dataset.act='undo';b.textContent='Annulla';el.appendChild(b)}
+  if(undo){var b=document.createElement('button');b.type='button';b.className='tbtn';b.dataset.act='undo';b.textContent=label||'Annulla';el.appendChild(b)}
   el.classList.add('on');
-  clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on');ui.undo=null},undo?6000:2200);
+  clearTimeout(toastT);toastT=setTimeout(function(){el.classList.remove('on');ui.undo=null},label?20000:undo?6000:2200);
+}
+window.__cashmeUpdate=function(){toast('Nuova versione pronta',function(){location.reload()},'Ricarica')};
+var pend=null;try{pend=new URLSearchParams(location.search).get('a')||null}catch(e){}
+function runPending(){
+  if(!pend)return;var a=pend;pend=null;
+  try{history.replaceState(null,'',location.pathname)}catch(e){}
+  if(a==='spesa')openTx(null,null,null);
+  else if(a==='inv'){ui.view='inv';ui.iw=null;render()}
+  else if(a==='cal'){ui.view='cal';render()}
 }
 function undoer(snap){return function(){S=norm(JSON.parse(snap));save();render();toast('Ripristinato')}}
 function openSheet(html,focusId){
@@ -1406,7 +1423,7 @@ function showLock(mode){
   l.hidden=false;lockErr('');u.value=setup?'':(auth?auth.user:'');p.value='';p2.value='';
   setTimeout(function(){(setup||!u.value?u:p).focus()},50);
 }
-function unlock(){document.body.classList.remove('locked');document.getElementById('lock').hidden=true;hiddenAt=0;document.getElementById('lock_p').value='';document.getElementById('lock_p2').value='';maybeRefresh()}
+function unlock(){document.body.classList.remove('locked');document.getElementById('lock').hidden=true;hiddenAt=0;document.getElementById('lock_p').value='';document.getElementById('lock_p2').value='';maybeRefresh();runPending()}
 function checkCreds(u,pw){
   if(u.length<3||u.length>30)return 'Il nome utente deve avere da 3 a 30 caratteri.';
   if(pw.length<6)return 'La password deve avere almeno 6 caratteri.';
@@ -1599,7 +1616,7 @@ loadMeta();
 try{localStorage.removeItem('cashme.pin.v1')}catch(e){}
 auth=loadAuth();
 render();
-if(auth)showLock('login');else if(!setupDone())showLock('setup');else maybeRefresh();
+if(auth)showLock('login');else if(!setupDone())showLock('setup');else{maybeRefresh();runPending()}
 try{
   if(window.claude&&typeof window.claude.use==='function'){
     window.claude.use('sample').then(function(s){SAMPLE=typeof s==='function'?s:null;refreshClaudeUI()},function(){SAMPLE=null;refreshClaudeUI()});
@@ -1607,7 +1624,7 @@ try{
 }catch(e){SAMPLE=null}
 })();
 
-if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
+if('serviceWorker' in navigator){window.addEventListener('load',function(){var had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').catch(function(){});navigator.serviceWorker.addEventListener('controllerchange',function(){if(had&&window.__cashmeUpdate)window.__cashmeUpdate()})})}
 </script>
 
 </body>

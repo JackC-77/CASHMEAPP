@@ -1,5 +1,5 @@
 /* CASHME - uso offline. Per pubblicare un aggiornamento cambia il numero di versione qui sotto. */
-var CACHE='cashme-v7';
+var CACHE='cashme-v8';
 var ASSETS=['./','index.html','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(ASSETS)}).then(function(){return self.skipWaiting()}));
